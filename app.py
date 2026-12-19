@@ -2,8 +2,10 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import Response
 from fastapi.middleware.cors import CORSMiddleware
 import urllib.request
+import urllib.error
 import json
 import base64
+import struct
 
 app = FastAPI()
 
@@ -14,8 +16,21 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# التوكن / المفتاح الخاص بك
 GEMINI_TOKEN = "AQ.Ab8RN6IoRUhgjZDOlxKqioegkC6ZDM8Z9ozVHe7QYsCC1k6cPQ"
+
+def pcm_to_wav(pcm_data: bytes, sample_rate: int = 24000) -> bytes:
+    num_channels = 1
+    bits_per_sample = 16
+    byte_rate = sample_rate * num_channels * bits_per_sample // 8
+    block_align = num_channels * bits_per_sample // 8
+    data_size = len(pcm_data)
+    header = struct.pack(
+        '<4sI4s4sIHHIIHH4sI',
+        b'RIFF', 36 + data_size, b'WAVE', b'fmt ', 16, 1,
+        num_channels, sample_rate, byte_rate, block_align,
+        bits_per_sample, b'data', data_size
+    )
+    return header + pcm_data
 
 @app.get("/")
 def home():
@@ -23,7 +38,6 @@ def home():
 
 @app.get("/tts")
 def generate_gemini_tts(text: str, voice: str = "Puck"):
-    # الأصوات المتاحة في Gemini: Puck (شاب حيوي), Kore (شابة ناعمة), Fenrir (رجل عميق), Aoede (بنت دافئة)
     url = "https://googleapis.com"
     
     prompt_text = f"اقرأ النص التالي بلهجة مصرية عامية طبيعية جداً، ناعمة، وحيوية ومليئة بالمشاعر بدون أي نبرة آلية:\n{text}"
@@ -42,11 +56,7 @@ def generate_gemini_tts(text: str, voice: str = "Puck"):
         }
     }
 
-    headers = {
-        "Content-Type": "application/json"
-    }
-    
-    # دعم التوكن سواء كان API Key يبدأ بـ AIza أو OAuth Token
+    headers = {"Content-Type": "application/json"}
     if GEMINI_TOKEN.startswith("AIza"):
         url += f"?key={GEMINI_TOKEN}"
     else:
@@ -58,7 +68,11 @@ def generate_gemini_tts(text: str, voice: str = "Puck"):
         with urllib.request.urlopen(req) as resp:
             result = json.loads(resp.read().decode("utf-8"))
             audio_b64 = result["candidates"][0]["content"]["parts"][0]["inlineData"]["data"]
-            audio_bytes = base64.b64decode(audio_b64)
-            return Response(content=audio_bytes, media_type="audio/wav")
+            raw_pcm = base64.b64decode(audio_b64)
+            wav_bytes = pcm_to_wav(raw_pcm, 24000)
+            return Response(content=wav_bytes, media_type="audio/wav")
+    except urllib.error.HTTPError as e:
+        err_body = e.read().decode("utf-8", errors="ignore")
+        raise HTTPException(status_code=e.code, detail=err_body)
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
