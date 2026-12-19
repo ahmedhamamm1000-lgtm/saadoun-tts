@@ -16,6 +16,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# حط هنا مفتاح Gemini API الدائم (اللي بيبدأ بـ AIzaSy) من ملف config.local.php
 GEMINI_TOKEN = "AQ.Ab8RN6IoRUhgjZDOlxKqioegkC6ZDM8Z9ozVHe7QYsCC1k6cPQ"
 
 def pcm_to_wav(pcm_data: bytes, sample_rate: int = 24000) -> bytes:
@@ -38,7 +39,9 @@ def home():
 
 @app.get("/tts")
 def generate_gemini_tts(text: str, voice: str = "Puck"):
-    url = "https://googleapis.com"
+    api_host = "https://googleapis.com"
+    api_path = "/v1beta/models/gemini-2.5-flash-preview-tts:generateContent"
+    url = "https://" + api_host + api_path
     
     prompt_text = f"اقرأ النص التالي بلهجة مصرية عامية طبيعية جداً، ناعمة، وحيوية ومليئة بالمشاعر بدون أي نبرة آلية:\n{text}"
     
