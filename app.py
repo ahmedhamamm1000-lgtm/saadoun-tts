@@ -16,7 +16,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-GEMINI_API_KEY = "AQ.Ab8RN6K2o0JXB0DO5KDEVTN979_TEEKOdS8-EBrrefnYTkRbMg"
+GEMINI_API_KEY = "AQ.Ab8RN6K2p0JXB0DO5KDEvTN979_TEEkOdS8-EBrrefhYTkRbMg"
 
 def pcm_to_wav(pcm_data: bytes, sample_rate: int = 24000) -> bytes:
     num_channels = 1
@@ -38,13 +38,13 @@ def home():
 
 @app.get("/tts")
 def generate_gemini_tts(text: str, voice: str = "Puck"):
-    domain = ".".join(["generativelanguage", "googleapis", "com"])
-    url = f"https://{domain}/v1beta/models/gemini-2.5-flash-preview-tts:generateContent"
+    domain = ".".join(["aiplatform", "googleapis", "com"])
+    url = f"https://{domain}/v1/publishers/google/models/gemini-2.5-flash-preview-tts:generateContent?key={GEMINI_API_KEY}"
     
     prompt_text = f"اقرأ النص التالي بلهجة مصرية عامية طبيعية جداً، ناعمة، وحيوية ومليئة بالمشاعر بدون أي نبرة آلية:\n{text}"
     
     payload = {
-        "contents": [{"parts": [{"text": prompt_text}]}],
+        "contents": [{"role": "user", "parts": [{"text": prompt_text}]}],
         "generationConfig": {
             "responseModalities": ["AUDIO"],
             "speechConfig": {
@@ -57,11 +57,7 @@ def generate_gemini_tts(text: str, voice: str = "Puck"):
         }
     }
 
-    headers = {
-        "Content-Type": "application/json",
-        "x-goog-api-key": GEMINI_API_KEY
-    }
-
+    headers = {"Content-Type": "application/json"}
     req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
     
     try:
