@@ -17,7 +17,7 @@ app.add_middleware(
 )
 
 # حط هنا مفتاح Gemini API الدائم (اللي بيبدأ بـ AIzaSy) من ملف config.local.php
-GEMINI_TOKEN = "AQ.Ab8RN6IoRUhgjZDOlxKqioegkC6ZDM8Z9ozVHe7QYsCC1k6cPQ"
+GEMINI_TOKEN = "AQ.Ab8RN6LGbp2zr6mqT18gmWdxlRMDW-KmVZD6lmh-8onIXNov9A"
 
 def pcm_to_wav(pcm_data: bytes, sample_rate: int = 24000) -> bytes:
     num_channels = 1
