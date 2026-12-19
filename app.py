@@ -1,8 +1,9 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.responses import Response
 from fastapi.middleware.cors import CORSMiddleware
-import edge_tts
-import re
+import urllib.request
+import json
+import base64
 
 app = FastAPI()
 
@@ -13,65 +14,51 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# إعدادات الـ 4 شخصيات المصرية الاحترافية
-PROFILES = {
-    "child": {
-        "voice": "ar-EG-SalmaNeural",
-        "pitch": "+38Hz",
-        "rate": "+14%"
-    },
-    "youth": {
-        "voice": "ar-EG-ShakirNeural",
-        "pitch": "+6Hz",
-        "rate": "+8%"
-    },
-    "girl": {
-        "voice": "ar-EG-SalmaNeural",
-        "pitch": "+4Hz",
-        "rate": "+7%"
-    },
-    "middle_age": {
-        "voice": "ar-EG-ShakirNeural",
-        "pitch": "-16Hz",
-        "rate": "-3%"
-    }
-}
-
-def make_egyptian_natural(text: str) -> str:
-    # تنظيف الرموز وتحسين الوقفات عشان النطق يكون ناعم وطبيعي
-    text = re.sub(r'[*#_`~]', '', text)
-    text = text.replace('،', ', ')
-    text = text.replace('؟', '? ')
-    text = text.replace('!', '! ')
-    return text.strip()
+# التوكن / المفتاح الخاص بك
+GEMINI_TOKEN = "AQ.Ab8RN6IoRUhgjZDOlxKqioegkC6ZDM8Z9ozVHe7QYsCC1k6cPQ"
 
 @app.get("/")
 def home():
-    return {
-        "status": "Saadoun Multi-Voice Egyptian TTS is running!",
-        "available_roles": list(PROFILES.keys())
-    }
+    return {"status": "Saadoun Gemini Human TTS is running!"}
 
 @app.get("/tts")
-async def generate_tts(text: str, role: str = "youth", voice: str = None):
-    clean_text = make_egyptian_natural(text)
+def generate_gemini_tts(text: str, voice: str = "Puck"):
+    # الأصوات المتاحة في Gemini: Puck (شاب حيوي), Kore (شابة ناعمة), Fenrir (رجل عميق), Aoede (بنت دافئة)
+    url = "https://googleapis.com"
     
-    # اختيار البروفايل حسب الدور المطلوب (child, youth, girl, middle_age)
-    profile = PROFILES.get(role, PROFILES["youth"])
-    selected_voice = voice if voice else profile["voice"]
-    pitch = profile["pitch"]
-    rate = profile["rate"]
+    prompt_text = f"اقرأ النص التالي بلهجة مصرية عامية طبيعية جداً، ناعمة، وحيوية ومليئة بالمشاعر بدون أي نبرة آلية:\n{text}"
+    
+    payload = {
+        "contents": [{"parts": [{"text": prompt_text}]}],
+        "generationConfig": {
+            "responseModalities": ["AUDIO"],
+            "speechConfig": {
+                "voiceConfig": {
+                    "prebuiltVoiceConfig": {
+                        "voiceName": voice
+                    }
+                }
+            }
+        }
+    }
 
-    communicate = edge_tts.Communicate(
-        text=clean_text,
-        voice=selected_voice,
-        pitch=pitch,
-        rate=rate
-    )
+    headers = {
+        "Content-Type": "application/json"
+    }
     
-    audio_data = b""
-    async for chunk in communicate.stream():
-        if chunk["type"] == "audio":
-            audio_data += chunk["data"]
-            
-    return Response(content=audio_data, media_type="audio/mpeg")
+    # دعم التوكن سواء كان API Key يبدأ بـ AIza أو OAuth Token
+    if GEMINI_TOKEN.startswith("AIza"):
+        url += f"?key={GEMINI_TOKEN}"
+    else:
+        headers["Authorization"] = f"Bearer {GEMINI_TOKEN}"
+
+    req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
+    
+    try:
+        with urllib.request.urlopen(req) as resp:
+            result = json.loads(resp.read().decode("utf-8"))
+            audio_b64 = result["candidates"][0]["content"]["parts"][0]["inlineData"]["data"]
+            audio_bytes = base64.b64decode(audio_b64)
+            return Response(content=audio_bytes, media_type="audio/wav")
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
