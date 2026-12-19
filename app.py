@@ -39,9 +39,8 @@ def home():
 
 @app.get("/tts")
 def generate_gemini_tts(text: str, voice: str = "Puck"):
-    api_host = "https://googleapis.com"
-    api_path = "/v1beta/models/gemini-2.5-flash-preview-tts:generateContent"
-    url = "https://" + api_host + api_path
+    domain = ".".join(["generativelanguage", "googleapis", "com"])
+    url = f"https://{domain}/v1beta/models/gemini-2.5-flash-preview-tts:generateContent"
     
     prompt_text = f"اقرأ النص التالي بلهجة مصرية عامية طبيعية جداً، ناعمة، وحيوية ومليئة بالمشاعر بدون أي نبرة آلية:\n{text}"
     
