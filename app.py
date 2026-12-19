@@ -16,8 +16,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# حط هنا مفتاح Gemini API الدائم (اللي بيبدأ بـ AIzaSy) من ملف config.local.php
-GEMINI_TOKEN = "AQ.Ab8RN6LGbp2zr6mqT18gmWdxlRMDW-KmVZD6lmh-8onIXNov9A"
+GEMINI_API_KEY = "AQ.Ab8RN6K2o0JXB0DO5KDEVTN979_TEEKOdS8-EBrrefnYTkRbMg"
 
 def pcm_to_wav(pcm_data: bytes, sample_rate: int = 24000) -> bytes:
     num_channels = 1
@@ -58,11 +57,10 @@ def generate_gemini_tts(text: str, voice: str = "Puck"):
         }
     }
 
-    headers = {"Content-Type": "application/json"}
-    if GEMINI_TOKEN.startswith("AIza"):
-        url += f"?key={GEMINI_TOKEN}"
-    else:
-        headers["Authorization"] = f"Bearer {GEMINI_TOKEN}"
+    headers = {
+        "Content-Type": "application/json",
+        "x-goog-api-key": GEMINI_API_KEY
+    }
 
     req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
     
