@@ -1,11 +1,8 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI
 from fastapi.responses import Response
 from fastapi.middleware.cors import CORSMiddleware
-import urllib.request
-import urllib.error
-import json
-import base64
-import struct
+import edge_tts
+import re
 
 app = FastAPI()
 
@@ -16,59 +13,31 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-GEMINI_API_KEY = "AQ.Ab8RN6K2p0JXB0DO5KDEvTN979_TEEkOdS8-EBrrefhYTkRbMg"
-
-def pcm_to_wav(pcm_data: bytes, sample_rate: int = 24000) -> bytes:
-    num_channels = 1
-    bits_per_sample = 16
-    byte_rate = sample_rate * num_channels * bits_per_sample // 8
-    block_align = num_channels * bits_per_sample // 8
-    data_size = len(pcm_data)
-    header = struct.pack(
-        '<4sI4s4sIHHIIHH4sI',
-        b'RIFF', 36 + data_size, b'WAVE', b'fmt ', 16, 1,
-        num_channels, sample_rate, byte_rate, block_align,
-        bits_per_sample, b'data', data_size
-    )
-    return header + pcm_data
+def clean_egyptian_text(text: str) -> str:
+    # تنظيف الرموز وتحسين الوقفات عشان النطق يكون متصل وناعم
+    text = re.sub(r'[*#_`~]', '', text)
+    text = text.replace('،', ', ')
+    text = text.replace('؟', '? ')
+    text = text.replace('!', '! ')
+    return text.strip()
 
 @app.get("/")
 def home():
-    return {"status": "Saadoun Gemini Human TTS is running!"}
-
-@app.get("/tts")
-def generate_gemini_tts(text: str, voice: str = "Puck"):
-    domain = ".".join(["aiplatform", "googleapis", "com"])
-    url = f"https://{domain}/v1/publishers/google/models/gemini-2.5-flash-preview-tts:generateContent?key={GEMINI_API_KEY}"
-    
-    prompt_text = f"اقرأ النص التالي بلهجة مصرية عامية طبيعية جداً، ناعمة، وحيوية ومليئة بالمشاعر بدون أي نبرة آلية:\n{text}"
-    
-    payload = {
-        "contents": [{"role": "user", "parts": [{"text": prompt_text}]}],
-        "generationConfig": {
-            "responseModalities": ["AUDIO"],
-            "speechConfig": {
-                "voiceConfig": {
-                    "prebuiltVoiceConfig": {
-                        "voiceName": voice
-                    }
-                }
-            }
-        }
+    return {
+        "status": "Saadoun Egyptian TTS is running!",
+        "voices": ["ar-EG-ShakirNeural", "ar-EG-SalmaNeural"]
     }
 
-    headers = {"Content-Type": "application/json"}
-    req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
+@app.get("/tts")
+async def generate_tts(text: str, voice: str = "ar-EG-ShakirNeural"):
+    clean_text = clean_egyptian_text(text)
     
-    try:
-        with urllib.request.urlopen(req) as resp:
-            result = json.loads(resp.read().decode("utf-8"))
-            audio_b64 = result["candidates"][0]["content"]["parts"][0]["inlineData"]["data"]
-            raw_pcm = base64.b64decode(audio_b64)
-            wav_bytes = pcm_to_wav(raw_pcm, 24000)
-            return Response(content=wav_bytes, media_type="audio/wav")
-    except urllib.error.HTTPError as e:
-        err_body = e.read().decode("utf-8", errors="ignore")
-        raise HTTPException(status_code=e.code, detail=err_body)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    # استخدام الصوت المصري الأصلي بدون تشويه التردد عشان يطلع طبيعي 100%
+    communicate = edge_tts.Communicate(text=clean_text, voice=voice)
+    
+    audio_data = b""
+    async for chunk in communicate.stream():
+        if chunk["type"] == "audio":
+            audio_data += chunk["data"]
+            
+    return Response(content=audio_data, media_type="audio/mpeg")
